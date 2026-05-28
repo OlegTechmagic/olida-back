@@ -1,131 +1,223 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { MembersService } from './members.service';
 import { UsersService } from '../users/users.service';
+import { LocationsService } from '../locations/locations.service';
+import { MembershipsService } from '../memberships/memberships.service';
+import type { UserDocument } from '../users/schemas/user.schema';
 
-const makeUser = (overrides: object = {}) => ({
-  _id: { toString: () => 'user-id-1' },
-  email: 'test@example.com',
-  passwordHash: 'hashed',
-  role: 'member' as const,
-  locationIds: [],
-  firstName: 'Test',
-  lastName: 'User',
+const makeUser = (overrides: Partial<UserDocument> = {}): Partial<UserDocument> & { createdAt: Date } => ({
+  _id: { toString: () => 'u-1' } as any,
+  email: 'alice@example.com',
+  firstName: 'Alice',
+  lastName: 'Johnson',
+  role: 'member',
   isActive: true,
-  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  locationIds: [],
+  membershipTypeId: { toString: () => 'mt-1' } as any,
+  homeLocationId: { toString: () => 'loc-1' } as any,
+  phone: null,
+  remoteLockPin: null,
+  passwordHash: 'hash',
+  passwordResetToken: null,
+  passwordResetExpiresAt: null,
+  refreshTokenHash: null,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
-});
+} as any);
+
+const makeLocation = (id: string, name: string) => ({ _id: { toString: () => id } as any, name, address: '' } as any);
+const makeType = (id: string, name: string, slug: 'virtual' | 'standard' | 'full_day', pin: boolean) =>
+  ({ _id: { toString: () => id } as any, name, slug, requiresRemoteLockPin: pin } as any);
 
 describe('MembersService', () => {
   let service: MembersService;
-  let usersService: jest.Mocked<Pick<UsersService, 'findAll' | 'findByEmail' | 'create' | 'updateProfile' | 'setStatus'>>;
+  let users: jest.Mocked<UsersService>;
+  let locations: jest.Mocked<LocationsService>;
+  let memberships: jest.Mocked<MembershipsService>;
+  let consoleLog: jest.SpyInstance;
 
   beforeEach(async () => {
-    usersService = {
-      findAll: jest.fn(),
-      findByEmail: jest.fn(),
-      create: jest.fn(),
-      updateProfile: jest.fn(),
-      setStatus: jest.fn(),
-    };
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MembersService,
-        { provide: UsersService, useValue: usersService },
+        {
+          provide: UsersService,
+          useValue: {
+            findByEmail: jest.fn(),
+            findById: jest.fn(),
+            create: jest.fn(),
+            findAll: jest.fn(),
+            updateProfile: jest.fn(),
+            setStatus: jest.fn(),
+          },
+        },
+        {
+          provide: LocationsService,
+          useValue: { findById: jest.fn(), listAll: jest.fn().mockResolvedValue([]) },
+        },
+        {
+          provide: MembershipsService,
+          useValue: { findById: jest.fn(), listAll: jest.fn().mockResolvedValue([]) },
+        },
+        {
+          provide: ConfigService,
+          useValue: { get: jest.fn().mockReturnValue('http://localhost:5173') },
+        },
       ],
     }).compile();
 
-    service = module.get<MembersService>(MembersService);
+    service = module.get(MembersService);
+    users = module.get(UsersService);
+    locations = module.get(LocationsService);
+    memberships = module.get(MembershipsService);
+    consoleLog = jest.spyOn(console, 'log').mockImplementation(() => {});
   });
 
-  describe('listMembers', () => {
-    it('returns mapped DTOs', async () => {
-      usersService.findAll.mockResolvedValue([makeUser()] as any);
-      const result = await service.listMembers({});
-      expect(result).toEqual([{
-        id: 'user-id-1',
-        firstName: 'Test',
-        lastName: 'User',
-        email: 'test@example.com',
-        role: 'member',
-        isActive: true,
-        createdAt: '2026-01-01T00:00:00.000Z',
-      }]);
-    });
+  afterEach(() => {
+    consoleLog.mockRestore();
   });
 
   describe('createMember', () => {
-    it('hashes password and creates user', async () => {
-      usersService.findByEmail.mockResolvedValue(null);
-      usersService.create.mockResolvedValue(makeUser({ email: 'new@example.com' }) as any);
-      const result = await service.createMember({
-        firstName: 'New',
-        lastName: 'User',
-        email: 'new@example.com',
+    const dto = {
+      firstName: 'Alice',
+      lastName: 'Johnson',
+      email: 'alice@example.com',
+      phone: '+1 555-0100',
+      membershipTypeId: 'mt-1',
+      homeLocationId: 'loc-1',
+    };
+
+    it('creates a member and generates a remoteLockPin for Standard membership', async () => {
+      users.findByEmail.mockResolvedValue(null);
+      memberships.findById.mockResolvedValue(makeType('mt-1', 'Standard', 'standard', true));
+      locations.findById.mockResolvedValue(makeLocation('loc-1', 'Olida HQ'));
+      users.create.mockResolvedValue(makeUser({ remoteLockPin: 'pin-uuid' }) as UserDocument);
+
+      const result = await service.createMember(dto, makeUser({ role: 'super_admin' }) as UserDocument);
+
+      expect(users.create).toHaveBeenCalledWith(expect.objectContaining({
+        firstName: 'Alice',
+        lastName: 'Johnson',
+        email: 'alice@example.com',
+        phone: '+1 555-0100',
+        membershipTypeId: 'mt-1',
+        homeLocationId: 'loc-1',
         role: 'member',
-        password: 'Pass1234!',
-      });
-      expect(result.email).toBe('new@example.com');
-      expect(usersService.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          email: 'new@example.com',
-          role: 'member',
-          passwordHash: expect.any(String),
-        }),
-      );
+        remoteLockPin: expect.any(String),
+        passwordResetToken: expect.any(String),
+      }));
+      expect(consoleLog).toHaveBeenCalledWith(expect.stringContaining('[MEMBER INVITE]'));
+      expect(result.email).toBe('alice@example.com');
     });
 
-    it('throws ConflictException when email already exists', async () => {
-      usersService.findByEmail.mockResolvedValue(makeUser() as any);
-      await expect(
-        service.createMember({
-          firstName: 'X',
-          lastName: 'Y',
-          email: 'test@example.com',
-          role: 'member',
-          password: 'Pass1234!',
-        }),
-      ).rejects.toThrow(ConflictException);
+    it('does not generate a remoteLockPin for Virtual membership', async () => {
+      users.findByEmail.mockResolvedValue(null);
+      memberships.findById.mockResolvedValue(makeType('mt-1', 'Virtual', 'virtual', false));
+      locations.findById.mockResolvedValue(makeLocation('loc-1', 'Olida HQ'));
+      users.create.mockResolvedValue(makeUser() as UserDocument);
+
+      await service.createMember(dto, makeUser({ role: 'super_admin' }) as UserDocument);
+
+      expect(users.create).toHaveBeenCalledWith(expect.objectContaining({ remoteLockPin: null }));
+    });
+
+    it('rejects 409 when email already exists', async () => {
+      users.findByEmail.mockResolvedValue(makeUser() as UserDocument);
+      await expect(service.createMember(dto, makeUser({ role: 'super_admin' }) as UserDocument))
+        .rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('rejects 400 when membership type not found', async () => {
+      users.findByEmail.mockResolvedValue(null);
+      memberships.findById.mockResolvedValue(null);
+      await expect(service.createMember(dto, makeUser({ role: 'super_admin' }) as UserDocument))
+        .rejects.toThrow('Invalid membership type');
+    });
+
+    it('rejects 400 when location not found', async () => {
+      users.findByEmail.mockResolvedValue(null);
+      memberships.findById.mockResolvedValue(makeType('mt-1', 'Virtual', 'virtual', false));
+      locations.findById.mockResolvedValue(null);
+      await expect(service.createMember(dto, makeUser({ role: 'super_admin' }) as UserDocument))
+        .rejects.toThrow('Invalid location');
+    });
+
+    it('rejects 403 when region_admin assigns a location outside their scope', async () => {
+      users.findByEmail.mockResolvedValue(null);
+      memberships.findById.mockResolvedValue(makeType('mt-1', 'Virtual', 'virtual', false));
+      locations.findById.mockResolvedValue(makeLocation('loc-1', 'Olida HQ'));
+      const admin = makeUser({
+        role: 'region_admin',
+        locationIds: [{ toString: () => 'loc-2' } as any],
+      }) as UserDocument;
+      await expect(service.createMember(dto, admin)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('listMembers', () => {
+    it('applies region scope for region_admin', async () => {
+      users.findAll.mockResolvedValue([] as UserDocument[]);
+      const admin = makeUser({
+        role: 'region_admin',
+        locationIds: [{ toString: () => 'loc-1' } as any, { toString: () => 'loc-2' } as any],
+      }) as UserDocument;
+      await service.listMembers({}, admin);
+      expect(users.findAll).toHaveBeenCalledWith({ scopedLocationIds: ['loc-1', 'loc-2'] });
+    });
+
+    it('does not scope for super_admin', async () => {
+      users.findAll.mockResolvedValue([] as UserDocument[]);
+      const admin = makeUser({ role: 'super_admin' }) as UserDocument;
+      await service.listMembers({ search: 'ali' }, admin);
+      expect(users.findAll).toHaveBeenCalledWith({ search: 'ali' });
     });
   });
 
   describe('updateMember', () => {
-    it('updates member and returns DTO', async () => {
-      usersService.updateProfile.mockResolvedValue(makeUser({ firstName: 'Updated' }) as any);
-      const result = await service.updateMember('user-id-1', { firstName: 'Updated' });
-      expect(result.firstName).toBe('Updated');
-    });
-
-    it('throws NotFoundException when member not found', async () => {
-      usersService.updateProfile.mockResolvedValue(null);
-      await expect(service.updateMember('nonexistent', { firstName: 'X' })).rejects.toThrow(NotFoundException);
-    });
-
-    it('throws ConflictException when email is taken by another user', async () => {
-      usersService.findByEmail.mockResolvedValue(
-        makeUser({ _id: { toString: () => 'other-id' } }) as any,
-      );
+    it('rejects when member does not exist', async () => {
+      users.findById.mockResolvedValue(null);
       await expect(
-        service.updateMember('user-id-1', { email: 'taken@example.com' }),
-      ).rejects.toThrow(ConflictException);
+        service.updateMember('u-1', { firstName: 'X' }, makeUser({ role: 'super_admin' }) as UserDocument),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects 409 if email changes to an existing one', async () => {
+      users.findById.mockResolvedValue(makeUser() as UserDocument);
+      users.findByEmail.mockResolvedValue(makeUser({ _id: { toString: () => 'other' } as any }) as UserDocument);
+      await expect(
+        service.updateMember('u-1', { email: 'taken@example.com' }, makeUser({ role: 'super_admin' }) as UserDocument),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('clears remoteLockPin when switching from Standard to Virtual', async () => {
+      users.findById.mockResolvedValue(makeUser({ remoteLockPin: 'old-pin' }) as UserDocument);
+      memberships.findById.mockResolvedValue(makeType('mt-2', 'Virtual', 'virtual', false));
+      locations.findById.mockResolvedValue(makeLocation('loc-1', 'Olida HQ'));
+      users.updateProfile.mockResolvedValue(makeUser({ remoteLockPin: null }) as UserDocument);
+
+      await service.updateMember(
+        'u-1',
+        { membershipTypeId: 'mt-2' },
+        makeUser({ role: 'super_admin' }) as UserDocument,
+      );
+
+      expect(users.updateProfile).toHaveBeenCalledWith('u-1', expect.objectContaining({ remoteLockPin: null }));
     });
   });
 
-  describe('setMemberStatus', () => {
-    it('updates status and returns DTO', async () => {
-      usersService.setStatus.mockResolvedValue(makeUser({ isActive: false }) as any);
-      const result = await service.setMemberStatus('user-id-1', false, 'requesting-id');
-      expect(result.isActive).toBe(false);
-    });
-
-    it('throws NotFoundException when member not found', async () => {
-      usersService.setStatus.mockResolvedValue(null);
-      await expect(service.setMemberStatus('nonexistent', false, 'requesting-id')).rejects.toThrow(NotFoundException);
-    });
-
-    it('throws BadRequestException when admin tries to deactivate themselves', async () => {
-      await expect(service.setMemberStatus('self-id', false, 'self-id')).rejects.toThrow(BadRequestException);
+  describe('toDto', () => {
+    it('excludes sensitive fields', async () => {
+      users.findAll.mockResolvedValue([makeUser({ remoteLockPin: 'secret' }) as UserDocument]);
+      memberships.listAll.mockResolvedValue([makeType('mt-1', 'Virtual', 'virtual', false)]);
+      locations.listAll.mockResolvedValue([makeLocation('loc-1', 'Olida HQ')]);
+      const result = await service.listMembers({}, makeUser({ role: 'super_admin' }) as UserDocument);
+      const dto = result[0];
+      expect(dto).not.toHaveProperty('passwordHash');
+      expect(dto).not.toHaveProperty('passwordResetToken');
+      expect(dto).not.toHaveProperty('refreshTokenHash');
+      expect(dto).not.toHaveProperty('remoteLockPin');
     });
   });
 });

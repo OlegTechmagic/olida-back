@@ -1,22 +1,23 @@
-import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
-import type { UserRole } from '../../users/schemas/user.schema';
+import { IsBoolean, IsEmail, IsMongoId, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class UpdateMemberDto {
-  @IsOptional()
-  @IsString()
+  @IsOptional() @IsString() @MaxLength(100)
   firstName?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptional() @IsString() @MaxLength(100)
   lastName?: string;
 
-  @IsOptional()
-  @IsEmail()
+  @IsOptional() @IsEmail()
   email?: string;
 
-  @IsOptional()
-  @IsEnum(['member', 'region_admin', 'super_admin'])
-  role?: UserRole;
+  @IsOptional() @IsString() @MaxLength(40)
+  phone?: string | null;
+
+  @IsOptional() @IsMongoId()
+  membershipTypeId?: string;
+
+  @IsOptional() @IsMongoId()
+  homeLocationId?: string;
 }
 
 export class UpdateMemberStatusDto {

@@ -19,17 +19,18 @@ export class MembersController {
 
   @Get()
   list(
+    @CurrentUser() currentUser: UserDocument,
     @Query('search') search?: string,
-    @Query('role') role?: string,
     @Query('status') status?: string,
+    @Query('locationId') locationId?: string,
   ) {
-    return this.membersService.listMembers({ search, role, status });
+    return this.membersService.listMembers({ search, status, locationId }, currentUser);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateMemberDto) {
-    return this.membersService.createMember(dto);
+  create(@Body() dto: CreateMemberDto, @CurrentUser() currentUser: UserDocument) {
+    return this.membersService.createMember(dto, currentUser);
   }
 
   @Patch(':id/status')
@@ -38,11 +39,15 @@ export class MembersController {
     @Body() dto: UpdateMemberStatusDto,
     @CurrentUser() currentUser: UserDocument,
   ) {
-    return this.membersService.setMemberStatus(id, dto.isActive, currentUser._id.toString());
+    return this.membersService.setMemberStatus(id, dto.isActive, currentUser);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateMemberDto) {
-    return this.membersService.updateMember(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateMemberDto,
+    @CurrentUser() currentUser: UserDocument,
+  ) {
+    return this.membersService.updateMember(id, dto, currentUser);
   }
 }
