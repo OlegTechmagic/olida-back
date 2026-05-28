@@ -25,12 +25,14 @@ describe('UsersService', () => {
   let findByIdMock: jest.Mock;
   let findByIdAndUpdateMock: jest.Mock;
   let createMock: jest.Mock;
+  let findMock: jest.Mock;
 
   beforeEach(async () => {
     findOneMock = jest.fn();
     findByIdMock = jest.fn();
     findByIdAndUpdateMock = jest.fn().mockReturnValue({ exec: jest.fn() });
     createMock = jest.fn();
+    findMock = jest.fn();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -42,6 +44,7 @@ describe('UsersService', () => {
             findById: findByIdMock,
             findByIdAndUpdate: findByIdAndUpdateMock,
             create: createMock,
+            find: findMock,
           },
         },
       ],
@@ -140,6 +143,96 @@ describe('UsersService', () => {
         passwordResetToken: 'sha256hash',
         passwordResetExpiresAt: { $gt: expect.any(Date) },
       });
+    });
+  });
+
+  describe('findAll', () => {
+    it('returns all users when no filters', async () => {
+      const users = [makeUser(), makeUser({ email: 'other@example.com', _id: 'user-id-2' as any })];
+      findMock.mockReturnValue({
+        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(users) }),
+      });
+      const result = await service.findAll({});
+      expect(result).toEqual(users);
+      expect(findMock).toHaveBeenCalledWith({});
+    });
+
+    it('adds search regex to query', async () => {
+      findMock.mockReturnValue({
+        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+      });
+      await service.findAll({ search: 'alice' });
+      expect(findMock).toHaveBeenCalledWith({
+        $or: [
+          { firstName: expect.any(RegExp) },
+          { lastName: expect.any(RegExp) },
+          { email: expect.any(RegExp) },
+        ],
+      });
+    });
+
+    it('adds role filter to query', async () => {
+      findMock.mockReturnValue({
+        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+      });
+      await service.findAll({ role: 'member' });
+      expect(findMock).toHaveBeenCalledWith({ role: 'member' });
+    });
+
+    it('maps status=active to isActive=true', async () => {
+      findMock.mockReturnValue({
+        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+      });
+      await service.findAll({ status: 'active' });
+      expect(findMock).toHaveBeenCalledWith({ isActive: true });
+    });
+
+    it('maps status=inactive to isActive=false', async () => {
+      findMock.mockReturnValue({
+        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+      });
+      await service.findAll({ status: 'inactive' });
+      expect(findMock).toHaveBeenCalledWith({ isActive: false });
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('updates and returns the updated user', async () => {
+      const updated = makeUser({ firstName: 'Updated' });
+      findByIdAndUpdateMock.mockReturnValue({ exec: jest.fn().mockResolvedValue(updated) });
+      const result = await service.updateProfile('user-id-1', { firstName: 'Updated' });
+      expect(result).toEqual(updated);
+      expect(findByIdAndUpdateMock).toHaveBeenCalledWith(
+        'user-id-1',
+        { firstName: 'Updated' },
+        { new: true },
+      );
+    });
+
+    it('returns null when user not found', async () => {
+      findByIdAndUpdateMock.mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+      const result = await service.updateProfile('nonexistent', { firstName: 'X' });
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('setStatus', () => {
+    it('updates isActive and returns updated user', async () => {
+      const updated = makeUser({ isActive: false });
+      findByIdAndUpdateMock.mockReturnValue({ exec: jest.fn().mockResolvedValue(updated) });
+      const result = await service.setStatus('user-id-1', false);
+      expect(result).toEqual(updated);
+      expect(findByIdAndUpdateMock).toHaveBeenCalledWith(
+        'user-id-1',
+        { isActive: false },
+        { new: true },
+      );
+    });
+
+    it('returns null when user not found', async () => {
+      findByIdAndUpdateMock.mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+      const result = await service.setStatus('nonexistent', true);
+      expect(result).toBeNull();
     });
   });
 });

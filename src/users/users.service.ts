@@ -66,4 +66,26 @@ export class UsersService {
       .findOne({ passwordResetToken: tokenHash, passwordResetExpiresAt: { $gt: new Date() } })
       .exec();
   }
+
+  findAll(filters: { search?: string; role?: string; status?: string }): Promise<UserDocument[]> {
+    const query: Record<string, unknown> = {};
+    if (filters.search) {
+      const regex = new RegExp(filters.search, 'i');
+      query.$or = [{ firstName: regex }, { lastName: regex }, { email: regex }];
+    }
+    if (filters.role) query.role = filters.role;
+    if (filters.status) query.isActive = filters.status === 'active';
+    return this.userModel.find(query).sort({ createdAt: -1 }).exec();
+  }
+
+  updateProfile(
+    userId: string,
+    data: { firstName?: string; lastName?: string; email?: string; role?: string },
+  ): Promise<UserDocument | null> {
+    return this.userModel.findByIdAndUpdate(userId, data, { new: true }).exec();
+  }
+
+  setStatus(userId: string, isActive: boolean): Promise<UserDocument | null> {
+    return this.userModel.findByIdAndUpdate(userId, { isActive }, { new: true }).exec();
+  }
 }
