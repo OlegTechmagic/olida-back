@@ -70,7 +70,8 @@ export class UsersService {
   findAll(filters: { search?: string; role?: string; status?: string }): Promise<UserDocument[]> {
     const query: Record<string, unknown> = {};
     if (filters.search) {
-      const regex = new RegExp(filters.search, 'i');
+      const escaped = filters.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
       query.$or = [{ firstName: regex }, { lastName: regex }, { email: regex }];
     }
     if (filters.role) query.role = filters.role;

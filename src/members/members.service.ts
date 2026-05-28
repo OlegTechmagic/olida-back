@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { UsersService } from '../users/users.service';
 import type { UserDocument, UserRole } from '../users/schemas/user.schema';
@@ -54,7 +54,8 @@ export class MembersService {
     return this.toDto(updated);
   }
 
-  async setMemberStatus(id: string, isActive: boolean): Promise<MemberResponseDto> {
+  async setMemberStatus(id: string, isActive: boolean, requestingUserId: string): Promise<MemberResponseDto> {
+    if (id === requestingUserId) throw new BadRequestException('Cannot change your own active status');
     const updated = await this.usersService.setStatus(id, isActive);
     if (!updated) throw new NotFoundException('Member not found');
     return this.toDto(updated);

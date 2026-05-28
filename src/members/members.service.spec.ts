@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { MembersService } from './members.service';
 import { UsersService } from '../users/users.service';
 
@@ -115,13 +115,17 @@ describe('MembersService', () => {
   describe('setMemberStatus', () => {
     it('updates status and returns DTO', async () => {
       usersService.setStatus.mockResolvedValue(makeUser({ isActive: false }) as any);
-      const result = await service.setMemberStatus('user-id-1', false);
+      const result = await service.setMemberStatus('user-id-1', false, 'requesting-id');
       expect(result.isActive).toBe(false);
     });
 
     it('throws NotFoundException when member not found', async () => {
       usersService.setStatus.mockResolvedValue(null);
-      await expect(service.setMemberStatus('nonexistent', false)).rejects.toThrow(NotFoundException);
+      await expect(service.setMemberStatus('nonexistent', false, 'requesting-id')).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws BadRequestException when admin tries to deactivate themselves', async () => {
+      await expect(service.setMemberStatus('self-id', false, 'self-id')).rejects.toThrow(BadRequestException);
     });
   });
 });

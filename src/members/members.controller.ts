@@ -6,8 +6,10 @@ import { MembersService } from './members.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto, UpdateMemberStatusDto } from './dto/update-member.dto';
+import type { UserDocument } from '../users/schemas/user.schema';
 
 @Controller('admin/members')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -31,8 +33,12 @@ export class MembersController {
   }
 
   @Patch(':id/status')
-  setStatus(@Param('id') id: string, @Body() dto: UpdateMemberStatusDto) {
-    return this.membersService.setMemberStatus(id, dto.isActive);
+  setStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateMemberStatusDto,
+    @CurrentUser() currentUser: UserDocument,
+  ) {
+    return this.membersService.setMemberStatus(id, dto.isActive, currentUser._id.toString());
   }
 
   @Patch(':id')
