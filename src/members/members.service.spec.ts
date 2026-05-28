@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { MembersService } from './members.service';
 import { UsersService } from '../users/users.service';
 import { LocationsService } from '../locations/locations.service';
@@ -204,6 +204,14 @@ describe('MembersService', () => {
       );
 
       expect(users.updateProfile).toHaveBeenCalledWith('u-1', expect.objectContaining({ remoteLockPin: null }));
+    });
+  });
+
+  describe('setMemberStatus', () => {
+    it('rejects 400 when admin tries to deactivate self', async () => {
+      const admin = makeUser({ _id: { toString: () => 'admin-1' } as any, role: 'super_admin' }) as UserDocument;
+      await expect(service.setMemberStatus('admin-1', false, admin))
+        .rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

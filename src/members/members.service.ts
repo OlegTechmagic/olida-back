@@ -163,6 +163,9 @@ export class MembersService {
     isActive: boolean,
     currentUser: UserDocument,
   ): Promise<MemberResponseDto> {
+    if (currentUser._id.toString() === id) {
+      throw new BadRequestException('Cannot change your own active status');
+    }
     const target = await this.usersService.findById(id);
     if (!target || target.role !== 'member') throw new NotFoundException('Member not found');
     this.assertLocationAllowed(currentUser, target.homeLocationId?.toString() ?? null);
@@ -180,9 +183,8 @@ export class MembersService {
 
   private assertLocationAllowed(currentUser: UserDocument, targetLocationId: string | null): void {
     if (currentUser.role !== 'region_admin') return;
-    if (targetLocationId === null) return; // member has no location yet; admin can still see during creation flow
     const allowed = currentUser.locationIds.map((id) => id.toString());
-    if (!allowed.includes(targetLocationId)) {
+    if (targetLocationId === null || !allowed.includes(targetLocationId)) {
       throw new ForbiddenException('Not allowed to manage members at this location');
     }
   }

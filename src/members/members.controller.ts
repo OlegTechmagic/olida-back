@@ -13,7 +13,7 @@ import type { UserDocument } from '../users/schemas/user.schema';
 
 @Controller('admin/members')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('super_admin')
+@Roles('super_admin', 'region_admin')
 export class MembersController {
   constructor(private membersService: MembersService) {}
 
