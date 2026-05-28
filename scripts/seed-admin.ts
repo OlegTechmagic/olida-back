@@ -22,20 +22,37 @@ const UserSchema = new mongoose.Schema(
 
 const User = mongoose.model('User', UserSchema);
 
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value || value.trim() === '') {
+    throw new Error(`Missing required env var: ${name}`);
+  }
+  return value;
+}
+
 async function seed() {
   const uri = process.env.MONGODB_URI ?? 'mongodb://localhost:27017/olida-rm';
   await mongoose.connect(uri);
-  const email = 'admin@olida.com';
+
+  const email = required('SEED_ADMIN_EMAIL').toLowerCase();
+  const password = required('SEED_ADMIN_PASSWORD');
+  const firstName = required('SEED_ADMIN_FIRST_NAME');
+  const lastName = required('SEED_ADMIN_LAST_NAME');
+
   const existing = await User.findOne({ email });
   if (existing) {
     console.log(`User ${email} already exists. Skipping.`);
     await mongoose.disconnect();
     return;
   }
-  const passwordHash = await bcrypt.hash('Admin123!', 12);
-  await User.create({ email, passwordHash, role: 'super_admin', firstName: 'Super', lastName: 'Admin' });
-  console.log(`Seeded super_admin: ${email} / Admin123!`);
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  await User.create({ email, passwordHash, role: 'super_admin', firstName, lastName });
+  console.log(`Seeded super_admin: ${email}`);
   await mongoose.disconnect();
 }
 
-seed().catch((err) => { console.error(err); process.exit(1); });
+seed().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
