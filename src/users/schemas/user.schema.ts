@@ -28,13 +28,13 @@ export class User {
   @Prop({ default: true })
   isActive: boolean;
 
-  @Prop({ default: null })
+  @Prop({ type: String, default: null })
   passwordResetToken: string | null;
 
-  @Prop({ default: null })
+  @Prop({ type: Date, default: null })
   passwordResetExpiresAt: Date | null;
 
-  @Prop({ default: null })
+  @Prop({ type: String, default: null })
   refreshTokenHash: string | null;
 }
 
