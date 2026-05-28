@@ -16,8 +16,8 @@ export class User {
   @Prop({ required: true, enum: ['super_admin', 'region_admin', 'member'] })
   role: UserRole;
 
-  @Prop({ type: [mongoose.Schema.Types.ObjectId], default: [] })
-  regionIds: mongoose.Types.ObjectId[];
+  @Prop({ type: [mongoose.Schema.Types.ObjectId], ref: 'Location', default: [] })
+  locationIds: mongoose.Types.ObjectId[];
 
   @Prop({ required: true })
   firstName: string;
@@ -36,6 +36,18 @@ export class User {
 
   @Prop({ type: String, default: null })
   refreshTokenHash: string | null;
+
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'MembershipType', default: null })
+  membershipTypeId: mongoose.Types.ObjectId | null;
+
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Location', default: null, index: true })
+  homeLocationId: mongoose.Types.ObjectId | null;
+
+  @Prop({ type: String, default: null })
+  phone: string | null;
+
+  @Prop({ type: String, default: null })
+  remoteLockPin: string | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

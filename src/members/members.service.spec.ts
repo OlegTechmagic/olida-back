@@ -8,7 +8,7 @@ const makeUser = (overrides: object = {}) => ({
   email: 'test@example.com',
   passwordHash: 'hashed',
   role: 'member' as const,
-  regionIds: [],
+  locationIds: [],
   firstName: 'Test',
   lastName: 'User',
   isActive: true,

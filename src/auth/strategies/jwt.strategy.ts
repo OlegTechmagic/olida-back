@@ -8,7 +8,7 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
-  regionIds: string[];
+  locationIds: string[];
   firstName: string;
   lastName: string;
 }

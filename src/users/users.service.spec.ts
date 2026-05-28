@@ -9,7 +9,7 @@ const makeUser = (overrides: Partial<UserDocument> = {}): Partial<UserDocument> 
   email: 'test@example.com',
   passwordHash: 'hashed',
   role: 'member',
-  regionIds: [],
+  locationIds: [],
   firstName: 'Test',
   lastName: 'User',
   isActive: true,
@@ -154,7 +154,7 @@ describe('UsersService', () => {
       });
       const result = await service.findAll({});
       expect(result).toEqual(users);
-      expect(findMock).toHaveBeenCalledWith({});
+      expect(findMock).toHaveBeenCalledWith({ role: 'member' });
     });
 
     it('adds search regex to query', async () => {
@@ -163,6 +163,7 @@ describe('UsersService', () => {
       });
       await service.findAll({ search: 'alice' });
       expect(findMock).toHaveBeenCalledWith({
+        role: 'member',
         $or: [
           { firstName: expect.any(RegExp) },
           { lastName: expect.any(RegExp) },
@@ -171,20 +172,12 @@ describe('UsersService', () => {
       });
     });
 
-    it('adds role filter to query', async () => {
-      findMock.mockReturnValue({
-        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
-      });
-      await service.findAll({ role: 'member' });
-      expect(findMock).toHaveBeenCalledWith({ role: 'member' });
-    });
-
     it('maps status=active to isActive=true', async () => {
       findMock.mockReturnValue({
         sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
       });
       await service.findAll({ status: 'active' });
-      expect(findMock).toHaveBeenCalledWith({ isActive: true });
+      expect(findMock).toHaveBeenCalledWith({ role: 'member', isActive: true });
     });
 
     it('maps status=inactive to isActive=false', async () => {
@@ -192,7 +185,31 @@ describe('UsersService', () => {
         sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
       });
       await service.findAll({ status: 'inactive' });
-      expect(findMock).toHaveBeenCalledWith({ isActive: false });
+      expect(findMock).toHaveBeenCalledWith({ role: 'member', isActive: false });
+    });
+
+    it('adds locationId filter as homeLocationId', async () => {
+      findMock.mockReturnValue({
+        sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+      });
+      await service.findAll({ locationId: 'loc-1' });
+      expect(findMock).toHaveBeenCalledWith({ role: 'member', homeLocationId: 'loc-1' });
+    });
+  });
+
+  describe('findAll role filter', () => {
+    it('restricts query to role: member by default', async () => {
+      const localFindMock = jest.fn().mockReturnValue({ sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }) });
+      (service as any).userModel.find = localFindMock;
+      await service.findAll({});
+      expect(localFindMock).toHaveBeenCalledWith({ role: 'member' });
+    });
+
+    it('applies scopedLocationIds via $in', async () => {
+      const localFindMock = jest.fn().mockReturnValue({ sort: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }) });
+      (service as any).userModel.find = localFindMock;
+      await service.findAll({ scopedLocationIds: ['loc-1', 'loc-2'] });
+      expect(localFindMock).toHaveBeenCalledWith({ role: 'member', homeLocationId: { $in: ['loc-1', 'loc-2'] } });
     });
   });
 

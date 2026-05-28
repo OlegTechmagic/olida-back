@@ -12,7 +12,7 @@ const makeUser = (overrides: Partial<UserDocument> = {}): Partial<UserDocument> 
   email: 'admin@example.com',
   passwordHash: '',
   role: 'super_admin',
-  regionIds: [],
+  locationIds: [],
   firstName: 'Admin',
   lastName: 'User',
   isActive: true,

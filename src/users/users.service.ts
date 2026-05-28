@@ -4,6 +4,28 @@ import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { User, UserDocument, UserRole } from './schemas/user.schema';
 
+export interface CreateUserData {
+  email: string;
+  passwordHash: string;
+  role: UserRole;
+  firstName: string;
+  lastName: string;
+  locationIds?: string[];
+  membershipTypeId?: string | null;
+  homeLocationId?: string | null;
+  phone?: string | null;
+  remoteLockPin?: string | null;
+  passwordResetToken?: string | null;
+  passwordResetExpiresAt?: Date | null;
+}
+
+export interface FindAllFilters {
+  search?: string;
+  status?: string;
+  locationId?: string;
+  scopedLocationIds?: string[]; // when set, restrict to homeLocationId IN this list (region_admin scope)
+}
+
 @Injectable()
 export class UsersService {
   constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
@@ -16,14 +38,7 @@ export class UsersService {
     return this.userModel.findById(id).exec();
   }
 
-  create(data: {
-    email: string;
-    passwordHash: string;
-    role: UserRole;
-    firstName: string;
-    lastName: string;
-    regionIds?: string[];
-  }): Promise<UserDocument> {
+  create(data: CreateUserData): Promise<UserDocument> {
     return this.userModel.create(data);
   }
 
@@ -67,21 +82,32 @@ export class UsersService {
       .exec();
   }
 
-  findAll(filters: { search?: string; role?: string; status?: string }): Promise<UserDocument[]> {
-    const query: Record<string, unknown> = {};
+  findAll(filters: FindAllFilters): Promise<UserDocument[]> {
+    const query: Record<string, unknown> = { role: 'member' };
     if (filters.search) {
       const escaped = filters.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(escaped, 'i');
       query.$or = [{ firstName: regex }, { lastName: regex }, { email: regex }];
     }
-    if (filters.role) query.role = filters.role;
     if (filters.status) query.isActive = filters.status === 'active';
+    if (filters.locationId) query.homeLocationId = filters.locationId;
+    if (filters.scopedLocationIds && filters.scopedLocationIds.length > 0) {
+      query.homeLocationId = { ...(query.homeLocationId ? { $eq: query.homeLocationId } : {}), $in: filters.scopedLocationIds };
+    }
     return this.userModel.find(query).sort({ createdAt: -1 }).exec();
   }
 
   updateProfile(
     userId: string,
-    data: { firstName?: string; lastName?: string; email?: string; role?: string },
+    data: {
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      phone?: string | null;
+      membershipTypeId?: string | null;
+      homeLocationId?: string | null;
+      remoteLockPin?: string | null;
+    },
   ): Promise<UserDocument | null> {
     return this.userModel.findByIdAndUpdate(userId, data, { new: true }).exec();
   }

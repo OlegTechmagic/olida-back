@@ -16,7 +16,7 @@ export interface AuthResponse {
     id: string;
     email: string;
     role: string;
-    regionIds: string[];
+    locationIds: string[];
     firstName: string;
     lastName: string;
   };
@@ -42,7 +42,7 @@ export class AuthService {
       sub: user._id.toString(),
       email: user.email,
       role: user.role,
-      regionIds: user.regionIds.map((id) => id.toString()),
+      locationIds: user.locationIds.map((id) => id.toString()),
       firstName: user.firstName,
       lastName: user.lastName,
     };
@@ -63,7 +63,7 @@ export class AuthService {
         id: user._id.toString(),
         email: user.email,
         role: user.role,
-        regionIds: user.regionIds.map((id) => id.toString()),
+        locationIds: user.locationIds.map((id) => id.toString()),
         firstName: user.firstName,
         lastName: user.lastName,
       },
@@ -80,7 +80,7 @@ export class AuthService {
       sub: user._id.toString(),
       email: user.email,
       role: user.role,
-      regionIds: user.regionIds.map((id) => id.toString()),
+      locationIds: user.locationIds.map((id) => id.toString()),
       firstName: user.firstName,
       lastName: user.lastName,
     };
