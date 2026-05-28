@@ -1,6 +1,7 @@
 export default () => ({
   port: parseInt(process.env.PORT ?? '3000', 10),
   mongodbUri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/olida-rm',
+  webOrigin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
   jwt: {
     secret: process.env.JWT_SECRET ?? 'dev-secret',
     refreshSecret: process.env.JWT_REFRESH_SECRET ?? 'dev-refresh-secret',

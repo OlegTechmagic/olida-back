@@ -106,7 +106,8 @@ export class AuthService {
     const tokenHash = createHash('sha256').update(rawToken).digest('hex');
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     await this.usersService.updatePasswordResetToken(user._id.toString(), tokenHash, expiresAt);
-    console.log(`[PASSWORD RESET] http://localhost:5173/reset-password?token=${rawToken}`);
+    const webOrigin = this.configService.get<string>('webOrigin') ?? 'http://localhost:5173';
+    console.log(`[PASSWORD RESET] ${webOrigin}/reset-password?token=${rawToken}`);
     return { message };
   }
 
