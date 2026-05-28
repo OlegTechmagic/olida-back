@@ -5,6 +5,8 @@ import configuration from './config/configuration';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { MembersModule } from './members/members.module';
+import { LocationsModule } from './locations/locations.module';
+import { MembershipsModule } from './memberships/memberships.module';
 
 @Module({
   imports: [
@@ -19,6 +21,8 @@ import { MembersModule } from './members/members.module';
     UsersModule,
     AuthModule,
     MembersModule,
+    LocationsModule,
+    MembershipsModule,
   ],
 })
 export class AppModule {}
