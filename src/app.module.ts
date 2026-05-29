@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join, resolve } from 'path';
 import configuration from './config/configuration';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { MembersModule } from './members/members.module';
 import { LocationsModule } from './locations/locations.module';
 import { MembershipsModule } from './memberships/memberships.module';
+import { RoomsModule } from './rooms/rooms.module';
 
 @Module({
   imports: [
@@ -18,11 +21,22 @@ import { MembershipsModule } from './memberships/memberships.module';
         uri: config.get<string>('mongodbUri'),
       }),
     }),
+    ServeStaticModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => [
+        {
+          rootPath: join(resolve(process.cwd(), config.get<string>('uploadDir') ?? 'uploads')),
+          serveRoot: '/uploads',
+        },
+      ],
+    }),
     UsersModule,
     AuthModule,
     MembersModule,
     LocationsModule,
     MembershipsModule,
+    RoomsModule,
   ],
 })
 export class AppModule {}
