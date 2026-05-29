@@ -25,6 +25,9 @@ const MembershipTypeSchema = new mongoose.Schema(
     name: { type: String, required: true, unique: true },
     slug: { type: String, required: true, unique: true, enum: ['virtual', 'standard', 'full_day'] },
     requiresRemoteLockPin: { type: Boolean, required: true, default: false },
+    defaultPrice: { type: Number, default: 0, min: 0 },
+    defaultCredits: { type: Number, default: 0, min: 0 },
+    defaultBillingInterval: { type: String, default: 'monthly', enum: ['monthly', 'annual'] },
   },
   { timestamps: true },
 );
@@ -43,6 +46,24 @@ const RoomSchema = new mongoose.Schema(
   { timestamps: true },
 );
 RoomSchema.index({ locationId: 1, name: 1 }, { unique: true });
+
+const MembershipPlanSchema = new mongoose.Schema(
+  {
+    templateId: { type: mongoose.Schema.Types.ObjectId, ref: 'MembershipType', required: true },
+    name: { type: String, required: true, unique: true },
+    price: { type: Number, required: true, min: 0 },
+    billingInterval: { type: String, required: true, enum: ['monthly', 'annual'] },
+    credits: { type: Number, required: true, min: 0 },
+    description: { type: String, default: '' },
+    status: { type: String, required: true, enum: ['active', 'inactive'], default: 'active' },
+  },
+  { timestamps: true },
+);
+
+const MembershipPlan = mongoose.model('MembershipPlan', MembershipPlanSchema);
+
+// Loose user schema (strict:false) so we can read membershipTypeId and write membershipPlanId.
+const User = mongoose.model('User', new mongoose.Schema({}, { strict: false, collection: 'users' }));
 
 const Location = mongoose.model('Location', LocationSchema);
 const MembershipType = mongoose.model('MembershipType', MembershipTypeSchema);
@@ -78,6 +99,12 @@ const TYPES = [
   { name: 'Standard', slug: 'standard' as const, requiresRemoteLockPin: true },
   { name: 'Full-day', slug: 'full_day' as const, requiresRemoteLockPin: true },
 ];
+
+const TEMPLATE_DEFAULTS: Record<string, { price: number; credits: number }> = {
+  virtual: { price: 50, credits: 4 },
+  standard: { price: 120, credits: 8 },
+  full_day: { price: 200, credits: 12 },
+};
 
 const ROOMS_BY_LOCATION: Record<string, Array<Record<string, unknown>>> = {
   'Olida HQ': [
@@ -128,6 +155,49 @@ async function seed() {
       console.log(`Seeded MembershipType: ${type.name} (${type.slug})`);
     }
   }
+
+  // Backfill template defaults (idempotent).
+  for (const type of TYPES) {
+    const defaults = TEMPLATE_DEFAULTS[type.slug];
+    await MembershipType.updateOne(
+      { slug: type.slug },
+      { $set: { defaultPrice: defaults.price, defaultCredits: defaults.credits, defaultBillingInterval: 'monthly' } },
+    );
+  }
+
+  // Seed one default plan per template (idempotent by plan name).
+  const allTemplates = await MembershipType.find();
+  const planByTemplateId = new Map<string, mongoose.Types.ObjectId>();
+  for (const template of allTemplates) {
+    const defaults = TEMPLATE_DEFAULTS[(template as any).slug] ?? { price: 0, credits: 0 };
+    let plan = await MembershipPlan.findOne({ name: (template as any).name });
+    if (!plan) {
+      plan = await MembershipPlan.create({
+        templateId: template._id,
+        name: (template as any).name,
+        price: defaults.price,
+        billingInterval: 'monthly',
+        credits: defaults.credits,
+        status: 'active',
+      });
+      console.log(`Seeded MembershipPlan: ${(template as any).name}`);
+    } else {
+      console.log(`MembershipPlan "${(template as any).name}" already exists. Skipping.`);
+    }
+    planByTemplateId.set(template._id.toString(), plan._id as mongoose.Types.ObjectId);
+  }
+
+  // Migrate members: membershipTypeId -> membershipPlanId (idempotent).
+  const membersToMigrate = await User.find({ role: 'member', membershipTypeId: { $ne: null }, membershipPlanId: { $in: [null, undefined] } });
+  let migrated = 0;
+  for (const member of membersToMigrate) {
+    const typeId = (member as any).membershipTypeId?.toString();
+    const planId = typeId ? planByTemplateId.get(typeId) : undefined;
+    if (!planId) continue;
+    await User.updateOne({ _id: member._id }, { $set: { membershipPlanId: planId }, $unset: { membershipTypeId: '' } });
+    migrated += 1;
+  }
+  console.log(`Migrated ${migrated} member(s) to membershipPlanId.`);
 
   for (const [locationName, rooms] of Object.entries(ROOMS_BY_LOCATION)) {
     const loc = await Location.findOne({ name: locationName });
