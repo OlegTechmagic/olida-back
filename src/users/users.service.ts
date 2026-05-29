@@ -11,7 +11,6 @@ export interface CreateUserData {
   firstName: string;
   lastName: string;
   locationIds?: string[];
-  membershipTypeId?: string | null;
   membershipPlanId?: string | null;
   homeLocationId?: string | null;
   phone?: string | null;
@@ -105,7 +104,6 @@ export class UsersService {
       lastName?: string;
       email?: string;
       phone?: string | null;
-      membershipTypeId?: string | null;
       membershipPlanId?: string | null;
       homeLocationId?: string | null;
       remoteLockPin?: string | null;

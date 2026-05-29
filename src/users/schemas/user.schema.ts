@@ -37,9 +37,6 @@ export class User {
   @Prop({ type: String, default: null })
   refreshTokenHash: string | null;
 
-  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'MembershipType', default: null })
-  membershipTypeId: mongoose.Types.ObjectId | null;
-
   @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'MembershipPlan', default: null, index: true })
   membershipPlanId: mongoose.Types.ObjectId | null;
 
