@@ -116,4 +116,33 @@ describe('RoomsService', () => {
       expect(model.aggregate).not.toHaveBeenCalled();
     });
   });
+
+  describe('findVisibleByLocationId', () => {
+    it('returns only visible rooms for the location', async () => {
+      const sortMock = jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([makeRoom()]) });
+      model.find.mockReturnValue({ sort: sortMock });
+      const result = await service.findVisibleByLocationId('loc-1');
+      expect(model.find).toHaveBeenCalledWith({ locationId: 'loc-1', isVisible: true });
+      expect(sortMock).toHaveBeenCalledWith({ createdAt: 1 });
+      expect(result[0].id).toBe('r-1');
+    });
+  });
+
+  describe('countsVisibleByLocation', () => {
+    it('zero-fills and merges visible-room aggregate counts', async () => {
+      model.aggregate.mockResolvedValue([{ _id: { toString: () => 'loc-1' }, count: 2 }]);
+      const map = await service.countsVisibleByLocation(['loc-1', 'loc-2']);
+      expect(map.get('loc-1')).toBe(2);
+      expect(map.get('loc-2')).toBe(0);
+      expect(model.aggregate).toHaveBeenCalledWith(
+        expect.arrayContaining([{ $match: expect.objectContaining({ isVisible: true }) }]),
+      );
+    });
+
+    it('short-circuits on empty input', async () => {
+      const map = await service.countsVisibleByLocation([]);
+      expect(map.size).toBe(0);
+      expect(model.aggregate).not.toHaveBeenCalled();
+    });
+  });
 });

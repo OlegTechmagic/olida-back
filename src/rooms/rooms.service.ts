@@ -104,6 +104,31 @@ export class RoomsService {
     await this.model.deleteOne({ _id: id }).exec();
   }
 
+  // Internal: visible rooms for a location (member-facing browse).
+  async findVisibleByLocationId(locationId: string): Promise<RoomResponseDto[]> {
+    const rooms = await this.model
+      .find({ locationId, isVisible: true })
+      .sort({ createdAt: 1 })
+      .exec();
+    return rooms.map((r) => this.toDto(r as unknown as RoomWithTimestamps));
+  }
+
+  // Internal: batch counts of VISIBLE rooms keyed by locationId string.
+  async countsVisibleByLocation(locationIds: string[]): Promise<Map<string, number>> {
+    if (locationIds.length === 0) return new Map();
+    const ids = locationIds
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
+    const rows = await this.model.aggregate<{ _id: Types.ObjectId; count: number }>([
+      { $match: { isVisible: true, locationId: { $in: ids } } },
+      { $group: { _id: '$locationId', count: { $sum: 1 } } },
+    ]);
+    const map = new Map<string, number>();
+    for (const id of locationIds) map.set(id, 0);
+    for (const row of rows) map.set(row._id.toString(), row.count);
+    return map;
+  }
+
   // Internal cascade: caller has already authorized the parent location delete.
   async deleteByLocation(locationId: string): Promise<void> {
     await this.model.deleteMany({ locationId }).exec();
