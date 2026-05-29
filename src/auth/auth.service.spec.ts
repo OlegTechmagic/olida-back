@@ -163,4 +163,28 @@ describe('AuthService', () => {
       expect(usersService.clearPasswordResetToken).toHaveBeenCalledWith('user-id-1');
     });
   });
+
+  describe('changePassword', () => {
+    it('updates the password when the current password matches', async () => {
+      const hash = await bcrypt.hash('current-pass', 10);
+      const user = makeUser({ _id: { toString: () => 'user-id-1' } as any, passwordHash: hash }) as UserDocument;
+      usersService.findById.mockResolvedValue(user);
+      usersService.updatePassword.mockResolvedValue(undefined);
+      await service.changePassword('user-id-1', 'current-pass', 'new-pass-123');
+      expect(usersService.updatePassword).toHaveBeenCalledWith('user-id-1', expect.any(String));
+    });
+
+    it('rejects when the current password is incorrect', async () => {
+      const hash = await bcrypt.hash('current-pass', 10);
+      const user = makeUser({ passwordHash: hash }) as UserDocument;
+      usersService.findById.mockResolvedValue(user);
+      await expect(service.changePassword('user-id-1', 'wrong-pass', 'new-pass-123')).rejects.toThrow('Current password is incorrect');
+      expect(usersService.updatePassword).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the user is not found', async () => {
+      usersService.findById.mockResolvedValue(null);
+      await expect(service.changePassword('user-id-1', 'current-pass', 'new-pass-123')).rejects.toThrow('Current password is incorrect');
+    });
+  });
 });

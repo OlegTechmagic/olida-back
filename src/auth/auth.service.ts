@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
@@ -119,5 +119,14 @@ export class AuthService {
     await this.usersService.updatePassword(user._id.toString(), passwordHash);
     await this.usersService.clearPasswordResetToken(user._id.toString());
     return { success: true, message: 'Password updated successfully.' };
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new BadRequestException('Current password is incorrect');
+    const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isMatch) throw new BadRequestException('Current password is incorrect');
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await this.usersService.updatePassword(userId, passwordHash);
   }
 }
