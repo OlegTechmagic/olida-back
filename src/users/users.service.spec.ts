@@ -266,4 +266,28 @@ describe('UsersService', () => {
       expect(execMock).toHaveBeenCalled();
     });
   });
+
+  describe('countsByMembershipPlan', () => {
+    it('returns a zero-filled map merged with aggregate counts', async () => {
+      const aggregateMock = jest.fn().mockResolvedValue([{ _id: { toString: () => 'p-1' }, count: 4 }]);
+      (service as unknown as { userModel: { aggregate: jest.Mock } }).userModel.aggregate = aggregateMock;
+      const map = await service.countsByMembershipPlan(['p-1', 'p-2']);
+      expect(map.get('p-1')).toBe(4);
+      expect(map.get('p-2')).toBe(0);
+    });
+
+    it('short-circuits on empty input', async () => {
+      const map = await service.countsByMembershipPlan([]);
+      expect(map.size).toBe(0);
+    });
+  });
+
+  describe('findByMembershipPlan', () => {
+    it('queries members on the given plan', async () => {
+      const execMock = jest.fn().mockResolvedValue([]);
+      findMock.mockReturnValue({ sort: () => ({ exec: execMock }) });
+      await service.findByMembershipPlan('p-1');
+      expect(findMock).toHaveBeenCalledWith({ role: 'member', membershipPlanId: 'p-1' });
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { User, UserDocument, UserRole } from './schemas/user.schema';
 
@@ -12,6 +12,7 @@ export interface CreateUserData {
   lastName: string;
   locationIds?: string[];
   membershipTypeId?: string | null;
+  membershipPlanId?: string | null;
   homeLocationId?: string | null;
   phone?: string | null;
   remoteLockPin?: string | null;
@@ -105,6 +106,7 @@ export class UsersService {
       email?: string;
       phone?: string | null;
       membershipTypeId?: string | null;
+      membershipPlanId?: string | null;
       homeLocationId?: string | null;
       remoteLockPin?: string | null;
     },
@@ -120,5 +122,22 @@ export class UsersService {
     return this.userModel
       .find({ role: 'member', isActive: true, homeLocationId: locationId })
       .exec();
+  }
+
+  findByMembershipPlan(planId: string): Promise<UserDocument[]> {
+    return this.userModel.find({ role: 'member', membershipPlanId: planId }).sort({ createdAt: -1 }).exec();
+  }
+
+  async countsByMembershipPlan(planIds: string[]): Promise<Map<string, number>> {
+    if (planIds.length === 0) return new Map();
+    const ids = planIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+    const rows = await this.userModel.aggregate<{ _id: Types.ObjectId; count: number }>([
+      { $match: { role: 'member', membershipPlanId: { $in: ids } } },
+      { $group: { _id: '$membershipPlanId', count: { $sum: 1 } } },
+    ]);
+    const map = new Map<string, number>();
+    for (const id of planIds) map.set(id, 0);
+    for (const row of rows) map.set(row._id.toString(), row.count);
+    return map;
   }
 }
