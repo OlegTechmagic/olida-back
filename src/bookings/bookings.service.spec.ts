@@ -218,4 +218,65 @@ describe('BookingsService', () => {
       expect(dto.id).toBe('new-b');
     });
   });
+
+  describe('listForUser', () => {
+    it('returns only the caller bookings, upcoming-first then past/cancelled', async () => {
+      pinNow(service, '2026-06-10T08:00:00');
+      const docs = [
+        makeBookingDoc({ _id: { toString: () => 'past' }, date: '2026-06-01', startTime: '10:00', endTime: '11:00', status: 'confirmed' }),
+        makeBookingDoc({ _id: { toString: () => 'soon' }, date: '2026-06-12', startTime: '09:00', endTime: '10:00', status: 'confirmed' }),
+        makeBookingDoc({ _id: { toString: () => 'later' }, date: '2026-06-20', startTime: '09:00', endTime: '10:00', status: 'confirmed' }),
+        makeBookingDoc({ _id: { toString: () => 'cxl' }, date: '2026-06-15', startTime: '09:00', endTime: '10:00', status: 'cancelled' }),
+      ];
+      model.find.mockReturnValue({ exec: jest.fn().mockResolvedValue(docs) });
+      const result = await service.listForUser(USER);
+      expect(model.find).toHaveBeenCalledWith({ userId: USER._id });
+      // upcoming ascending (soon, later), then non-upcoming descending by start key (cxl 06-15, past 06-01)
+      expect(result.map((b) => b.id)).toEqual(['soon', 'later', 'cxl', 'past']);
+    });
+  });
+
+  describe('cancel', () => {
+    beforeEach(() => pinNow(service, '2026-06-10T08:00:00'));
+
+    function findByIdReturns(doc: ReturnType<typeof makeBookingDoc> | null) {
+      const save = jest.fn().mockImplementation(function (this: Record<string, unknown>) { return Promise.resolve(this); });
+      if (doc) Object.assign(doc, { save });
+      model.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(doc) });
+      return { save };
+    }
+
+    it('cancels a future confirmed booking owned by the caller', async () => {
+      const doc = makeBookingDoc({ date: '2026-06-20', startTime: '09:00', endTime: '10:00', status: 'confirmed' });
+      const { save } = findByIdReturns(doc);
+      const result = await service.cancel(USER, '507f1f77bcf86cd799439011');
+      expect(save).toHaveBeenCalled();
+      expect(result.status).toBe('cancelled');
+    });
+
+    it('404 for an invalid id (no query)', async () => {
+      await expect(service.cancel(USER, 'nope')).rejects.toBeInstanceOf(NotFoundException);
+      expect(model.findById).not.toHaveBeenCalled();
+    });
+
+    it('404 when the booking is missing', async () => {
+      findByIdReturns(null);
+      await expect(service.cancel(USER, '507f1f77bcf86cd799439011')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('404 when the booking belongs to another user', async () => {
+      findByIdReturns(makeBookingDoc({ userId: { toString: () => 'someone-else' }, date: '2026-06-20', status: 'confirmed' }));
+      await expect(service.cancel(USER, '507f1f77bcf86cd799439011')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('400 when already cancelled', async () => {
+      findByIdReturns(makeBookingDoc({ date: '2026-06-20', status: 'cancelled' }));
+      await expect(service.cancel(USER, '507f1f77bcf86cd799439011')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('400 when the booking has already started', async () => {
+      findByIdReturns(makeBookingDoc({ date: '2026-06-01', startTime: '10:00', endTime: '11:00', status: 'confirmed' }));
+      await expect(service.cancel(USER, '507f1f77bcf86cd799439011')).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
 });

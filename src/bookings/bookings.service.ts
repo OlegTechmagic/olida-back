@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { Booking, BookingDocument, BookingType, BookingStatus } from './schemas/booking.schema';
 import type { RoomType } from '../rooms/schemas/room.schema';
 import { RoomsService } from '../rooms/rooms.service';
@@ -137,7 +137,7 @@ export class BookingsService {
     }
 
     const created = await this.model.create({
-      userId: user._id,
+      userId: user._id as Types.ObjectId,
       roomId: dto.roomId,
       locationId: room.locationId,
       roomName: room.name,
@@ -151,6 +151,44 @@ export class BookingsService {
       status: 'confirmed',
     });
     return this.toDto(created as unknown as BookingWithTimestamps);
+  }
+
+  async listForUser(user: { _id: unknown }): Promise<BookingDto[]> {
+    const docs = await this.model.find({ userId: user._id as Types.ObjectId }).exec();
+    const dtos = docs.map((b) => this.toDto(b as unknown as BookingWithTimestamps));
+    const nowKey = this.nowKey();
+    return dtos.sort((a, b) => {
+      const aUp = a.status === 'confirmed' && this.startKey(a) >= nowKey;
+      const bUp = b.status === 'confirmed' && this.startKey(b) >= nowKey;
+      if (aUp !== bUp) return aUp ? -1 : 1;            // upcoming group first
+      const cmp = this.startKey(a).localeCompare(this.startKey(b));
+      return aUp ? cmp : -cmp;                          // upcoming asc, others desc
+    });
+  }
+
+  async cancel(user: { _id: unknown }, id: string): Promise<BookingDto> {
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('Booking not found');
+    const booking = await this.model.findById(id).exec();
+    if (!booking || booking.userId.toString() !== String(user._id)) {
+      throw new NotFoundException('Booking not found');
+    }
+    if (booking.status === 'cancelled') throw new BadRequestException('Booking is already cancelled');
+    if (this.startKey(this.toDto(booking as unknown as BookingWithTimestamps)) <= this.nowKey()) {
+      throw new BadRequestException('Cannot cancel a booking that has already started');
+    }
+    booking.status = 'cancelled';
+    await booking.save();
+    return this.toDto(booking as unknown as BookingWithTimestamps);
+  }
+
+  /** Sort/compare key 'YYYY-MM-DDTHH:mm' (full_day treated as 00:00). */
+  private startKey(b: BookingDto): string {
+    return `${b.date}T${b.startTime ?? '00:00'}`;
+  }
+
+  private nowKey(): string {
+    const now = this.currentDate();
+    return `${toDateString(now)}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   }
 
   private toDto(b: BookingWithTimestamps): BookingDto {
