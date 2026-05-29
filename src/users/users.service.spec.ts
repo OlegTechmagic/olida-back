@@ -252,4 +252,18 @@ describe('UsersService', () => {
       expect(result).toBeNull();
     });
   });
+
+  describe('findActiveMembersByLocation', () => {
+    it('queries active members for the given home location', async () => {
+      const execMock = jest.fn().mockResolvedValue([]);
+      findMock.mockReturnValue({ exec: execMock });
+      await service.findActiveMembersByLocation('loc-1');
+      expect(findMock).toHaveBeenCalledWith({
+        role: 'member',
+        isActive: true,
+        homeLocationId: 'loc-1',
+      });
+      expect(execMock).toHaveBeenCalled();
+    });
+  });
 });

@@ -115,4 +115,10 @@ export class UsersService {
   setStatus(userId: string, isActive: boolean): Promise<UserDocument | null> {
     return this.userModel.findByIdAndUpdate(userId, { isActive }, { new: true }).exec();
   }
+
+  findActiveMembersByLocation(locationId: string): Promise<UserDocument[]> {
+    return this.userModel
+      .find({ role: 'member', isActive: true, homeLocationId: locationId })
+      .exec();
+  }
 }
