@@ -11,6 +11,7 @@ import { LocationsModule } from './locations/locations.module';
 import { MembershipsModule } from './memberships/memberships.module';
 import { RoomsModule } from './rooms/rooms.module';
 import { MembershipPlansModule } from './membership-plans/membership-plans.module';
+import { PortalModule } from './portal/portal.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { MembershipPlansModule } from './membership-plans/membership-plans.modul
     MembershipsModule,
     RoomsModule,
     MembershipPlansModule,
+    PortalModule,
   ],
 })
 export class AppModule {}
