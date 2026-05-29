@@ -20,7 +20,7 @@ export class CreateMemberDto {
   phone?: string;
 
   @IsMongoId()
-  membershipTypeId: string;
+  membershipPlanId: string;
 
   @IsMongoId()
   homeLocationId: string;

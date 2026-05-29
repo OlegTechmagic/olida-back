@@ -10,13 +10,19 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomUUID } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { LocationsService } from '../locations/locations.service';
-import { MembershipsService } from '../memberships/memberships.service';
+import { MembershipPlansService } from '../membership-plans/membership-plans.service';
 import type { UserDocument, UserRole } from '../users/schemas/user.schema';
 import type { CreateMemberDto } from './dto/create-member.dto';
 import type { UpdateMemberDto } from './dto/update-member.dto';
 
 const BCRYPT_ROUNDS = 12;
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+
+interface PlanSummary {
+  id: string;
+  name: string;
+  baseType: 'virtual' | 'standard' | 'full_day';
+}
 
 export interface MemberResponseDto {
   id: string;
@@ -26,7 +32,7 @@ export interface MemberResponseDto {
   phone: string | null;
   role: UserRole;
   isActive: boolean;
-  membershipType: { id: string; name: string; slug: 'virtual' | 'standard' | 'full_day' } | null;
+  membershipPlan: PlanSummary | null;
   homeLocation: { id: string; name: string } | null;
   createdAt: string;
 }
@@ -38,7 +44,7 @@ export class MembersService {
   constructor(
     private usersService: UsersService,
     private locationsService: LocationsService,
-    private membershipsService: MembershipsService,
+    private plansService: MembershipPlansService,
     private configService: ConfigService,
   ) {}
 
@@ -56,23 +62,26 @@ export class MembersService {
       ...(scopedLocationIds ? { scopedLocationIds } : {}),
     });
 
-    const [allTypes, allLocations] = await Promise.all([
-      this.membershipsService.listAll(),
+    const [allPlans, allLocations] = await Promise.all([
+      this.plansService.list({}),
       this.locationsService.listAll(),
     ]);
 
-    const typeById = new Map(allTypes.map((t) => [t._id.toString(), t]));
+    const planById = new Map<string, PlanSummary>(
+      allPlans.map((p) => [p.id, { id: p.id, name: p.name, baseType: p.template.baseType }]),
+    );
     const locById = new Map(allLocations.map((l) => [l._id.toString(), l]));
 
-    return users.map((u) => this.toDto(u as UserWithTimestamps, typeById, locById));
+    return users.map((u) => this.toDto(u as UserWithTimestamps, planById, locById));
   }
 
   async createMember(dto: CreateMemberDto, currentUser: UserDocument): Promise<MemberResponseDto> {
     if (await this.usersService.findByEmail(dto.email)) {
       throw new ConflictException('Email already in use');
     }
-    const type = await this.membershipsService.findById(dto.membershipTypeId);
-    if (!type) throw new BadRequestException('Invalid membership type');
+    const plan = await this.plansService.findForMember(dto.membershipPlanId);
+    if (!plan) throw new BadRequestException('Invalid membership plan');
+    if (plan.status !== 'active') throw new BadRequestException('Membership plan is not active');
     const loc = await this.locationsService.findById(dto.homeLocationId);
     if (!loc) throw new BadRequestException('Invalid location');
 
@@ -81,7 +90,7 @@ export class MembersService {
     const passwordHash = await bcrypt.hash(randomUUID(), BCRYPT_ROUNDS);
     const inviteRaw = randomUUID();
     const inviteTokenHash = createHash('sha256').update(inviteRaw).digest('hex');
-    const remoteLockPin = type.requiresRemoteLockPin ? randomUUID() : null;
+    const remoteLockPin = plan.requiresRemoteLockPin ? randomUUID() : null;
 
     const user = await this.usersService.create({
       firstName: dto.firstName,
@@ -92,7 +101,7 @@ export class MembersService {
       passwordHash,
       passwordResetToken: inviteTokenHash,
       passwordResetExpiresAt: new Date(Date.now() + INVITE_TTL_MS),
-      membershipTypeId: dto.membershipTypeId,
+      membershipPlanId: dto.membershipPlanId,
       homeLocationId: dto.homeLocationId,
       remoteLockPin,
     });
@@ -100,7 +109,7 @@ export class MembersService {
     const webOrigin = this.configService.get<string>('webOrigin') ?? 'http://localhost:5173';
     console.log(`[MEMBER INVITE] ${webOrigin}/reset-password?token=${inviteRaw}`);
 
-    return this.toDtoSingle(user as UserWithTimestamps, type, loc);
+    return this.toDtoSingle(user as UserWithTimestamps, { id: plan.id, name: plan.name, baseType: plan.baseType }, loc);
   }
 
   async updateMember(
@@ -121,10 +130,14 @@ export class MembersService {
       }
     }
 
-    let nextType = null;
-    if (dto.membershipTypeId) {
-      nextType = await this.membershipsService.findById(dto.membershipTypeId);
-      if (!nextType) throw new BadRequestException('Invalid membership type');
+    let nextPlan = null;
+    if (dto.membershipPlanId) {
+      nextPlan = await this.plansService.findForMember(dto.membershipPlanId);
+      if (!nextPlan) throw new BadRequestException('Invalid membership plan');
+      const isReassign = dto.membershipPlanId !== (target.membershipPlanId?.toString() ?? null);
+      if (isReassign && nextPlan.status !== 'active') {
+        throw new BadRequestException('Membership plan is not active');
+      }
     }
 
     if (dto.homeLocationId) {
@@ -137,12 +150,12 @@ export class MembersService {
       lastName: dto.lastName,
       email: dto.email,
       phone: dto.phone,
-      membershipTypeId: dto.membershipTypeId,
+      membershipPlanId: dto.membershipPlanId,
       homeLocationId: dto.homeLocationId,
     };
 
-    if (nextType) {
-      updateData.remoteLockPin = nextType.requiresRemoteLockPin
+    if (nextPlan) {
+      updateData.remoteLockPin = nextPlan.requiresRemoteLockPin
         ? target.remoteLockPin ?? randomUUID()
         : null;
     }
@@ -150,12 +163,16 @@ export class MembersService {
     const updated = await this.usersService.updateProfile(id, updateData);
     if (!updated) throw new NotFoundException('Member not found');
 
-    const [type, loc] = await Promise.all([
-      updated.membershipTypeId ? this.membershipsService.findById(updated.membershipTypeId.toString()) : null,
+    const [plan, loc] = await Promise.all([
+      updated.membershipPlanId ? this.plansService.findForMember(updated.membershipPlanId.toString()) : null,
       updated.homeLocationId ? this.locationsService.findById(updated.homeLocationId.toString()) : null,
     ]);
 
-    return this.toDtoSingle(updated as UserWithTimestamps, type, loc);
+    return this.toDtoSingle(
+      updated as UserWithTimestamps,
+      plan ? { id: plan.id, name: plan.name, baseType: plan.baseType } : null,
+      loc,
+    );
   }
 
   async setMemberStatus(
@@ -173,12 +190,16 @@ export class MembersService {
     const updated = await this.usersService.setStatus(id, isActive);
     if (!updated) throw new NotFoundException('Member not found');
 
-    const [type, loc] = await Promise.all([
-      updated.membershipTypeId ? this.membershipsService.findById(updated.membershipTypeId.toString()) : null,
+    const [plan, loc] = await Promise.all([
+      updated.membershipPlanId ? this.plansService.findForMember(updated.membershipPlanId.toString()) : null,
       updated.homeLocationId ? this.locationsService.findById(updated.homeLocationId.toString()) : null,
     ]);
 
-    return this.toDtoSingle(updated as UserWithTimestamps, type, loc);
+    return this.toDtoSingle(
+      updated as UserWithTimestamps,
+      plan ? { id: plan.id, name: plan.name, baseType: plan.baseType } : null,
+      loc,
+    );
   }
 
   private assertLocationAllowed(currentUser: UserDocument, targetLocationId: string | null): void {
@@ -191,17 +212,17 @@ export class MembersService {
 
   private toDto(
     user: UserWithTimestamps,
-    typeById: Map<string, any>,
+    planById: Map<string, PlanSummary>,
     locById: Map<string, any>,
   ): MemberResponseDto {
-    const type = user.membershipTypeId ? typeById.get(user.membershipTypeId.toString()) ?? null : null;
+    const plan = user.membershipPlanId ? planById.get(user.membershipPlanId.toString()) ?? null : null;
     const loc = user.homeLocationId ? locById.get(user.homeLocationId.toString()) ?? null : null;
-    return this.toDtoSingle(user, type, loc);
+    return this.toDtoSingle(user, plan, loc);
   }
 
   private toDtoSingle(
     user: UserWithTimestamps,
-    type: any | null,
+    plan: PlanSummary | null,
     loc: any | null,
   ): MemberResponseDto {
     return {
@@ -212,9 +233,7 @@ export class MembersService {
       phone: user.phone,
       role: user.role,
       isActive: user.isActive,
-      membershipType: type
-        ? { id: type._id.toString(), name: type.name, slug: type.slug }
-        : null,
+      membershipPlan: plan,
       homeLocation: loc ? { id: loc._id.toString(), name: loc.name } : null,
       createdAt: user.createdAt.toISOString(),
     };

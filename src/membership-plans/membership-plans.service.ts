@@ -5,7 +5,8 @@ import { MongoServerError } from 'mongodb';
 import { MembershipPlan, MembershipPlanDocument } from './schemas/membership-plan.schema';
 import { MembershipsService } from '../memberships/memberships.service';
 import { UsersService } from '../users/users.service';
-import type { MembershipTypeDocument } from '../memberships/schemas/membership-type.schema';
+import type { MembershipTypeDocument, MembershipTypeSlug } from '../memberships/schemas/membership-type.schema';
+import type { PlanStatus } from './schemas/membership-plan.schema';
 import type { UserDocument } from '../users/schemas/user.schema';
 import type { CreatePlanDto } from './dto/create-plan.dto';
 import type { UpdatePlanDto } from './dto/update-plan.dto';
@@ -97,6 +98,23 @@ export class MembershipPlansService {
       }
       throw err;
     }
+  }
+
+  // Compact lookup for MembersService: existence + status + base type + pin requirement.
+  async findForMember(
+    planId: string,
+  ): Promise<{ id: string; name: string; baseType: MembershipTypeSlug; status: PlanStatus; requiresRemoteLockPin: boolean } | null> {
+    const plan = await this.model.findById(planId).exec();
+    if (!plan) return null;
+    const template = await this.membershipsService.findById(plan.templateId.toString());
+    if (!template) return null;
+    return {
+      id: plan._id.toString(),
+      name: plan.name,
+      baseType: template.slug,
+      status: plan.status,
+      requiresRemoteLockPin: template.requiresRemoteLockPin,
+    };
   }
 
   private toDto(

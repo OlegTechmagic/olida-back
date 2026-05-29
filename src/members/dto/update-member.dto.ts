@@ -14,7 +14,7 @@ export class UpdateMemberDto {
   phone?: string | null;
 
   @IsOptional() @IsMongoId()
-  membershipTypeId?: string;
+  membershipPlanId?: string;
 
   @IsOptional() @IsMongoId()
   homeLocationId?: string;
