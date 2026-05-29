@@ -9,11 +9,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const status = exception.getStatus();
     const exceptionResponse = exception.getResponse();
+    const base =
+      typeof exceptionResponse === 'object' && exceptionResponse !== null
+        ? (exceptionResponse as Record<string, unknown>)
+        : {};
     const message =
       typeof exceptionResponse === 'string'
         ? exceptionResponse
-        : (exceptionResponse as any).message ?? 'An error occurred';
+        : ((exceptionResponse as { message?: unknown }).message ?? 'An error occurred');
     response.status(status).json({
+      ...base,
       statusCode: status,
       message,
       path: request.url,
