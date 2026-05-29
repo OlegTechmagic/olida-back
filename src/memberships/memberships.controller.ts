@@ -18,6 +18,9 @@ export class MembershipsController {
       name: t.name,
       slug: t.slug,
       requiresRemoteLockPin: t.requiresRemoteLockPin,
+      defaultPrice: t.defaultPrice,
+      defaultCredits: t.defaultCredits,
+      defaultBillingInterval: t.defaultBillingInterval,
     }));
   }
 }
