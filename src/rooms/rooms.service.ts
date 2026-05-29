@@ -113,6 +113,13 @@ export class RoomsService {
     return rooms.map((r) => this.toDto(r as unknown as RoomWithTimestamps));
   }
 
+  // Internal: fetch a single visible room by id (member-facing).
+  async findVisibleById(id: string): Promise<RoomResponseDto | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    const room = await this.model.findOne({ _id: id, isVisible: true }).exec();
+    return room ? this.toDto(room as unknown as RoomWithTimestamps) : null;
+  }
+
   // Internal: batch counts of VISIBLE rooms keyed by locationId string.
   async countsVisibleByLocation(locationIds: string[]): Promise<Map<string, number>> {
     if (locationIds.length === 0) return new Map();

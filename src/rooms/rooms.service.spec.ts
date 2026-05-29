@@ -30,6 +30,7 @@ describe('RoomsService', () => {
   beforeEach(async () => {
     model = {
       find: jest.fn(),
+      findOne: jest.fn(),
       findById: jest.fn(),
       create: jest.fn(),
       findByIdAndUpdate: jest.fn(),
@@ -125,6 +126,27 @@ describe('RoomsService', () => {
       expect(model.find).toHaveBeenCalledWith({ locationId: 'loc-1', isVisible: true });
       expect(sortMock).toHaveBeenCalledWith({ createdAt: 1 });
       expect(result[0].id).toBe('r-1');
+    });
+  });
+
+  describe('findVisibleById', () => {
+    it('returns the dto when a visible room is found', async () => {
+      model.findOne.mockReturnValue({ exec: jest.fn().mockResolvedValue(makeRoom()) });
+      const result = await service.findVisibleById('507f1f77bcf86cd799439011');
+      expect(model.findOne).toHaveBeenCalledWith({ _id: '507f1f77bcf86cd799439011', isVisible: true });
+      expect(result?.id).toBe('r-1');
+    });
+
+    it('returns null when no visible room matches', async () => {
+      model.findOne.mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+      const result = await service.findVisibleById('507f1f77bcf86cd799439011');
+      expect(result).toBeNull();
+    });
+
+    it('returns null without querying for an invalid id', async () => {
+      const result = await service.findVisibleById('not-an-id');
+      expect(result).toBeNull();
+      expect(model.findOne).not.toHaveBeenCalled();
     });
   });
 
