@@ -69,6 +69,14 @@ export class LocationsService {
     return this.model.findById(id).exec();
   }
 
+  listVisible(): Promise<LocationDocument[]> {
+    return this.model.find({ isVisible: true }).sort({ name: 1 }).exec();
+  }
+
+  findVisibleById(id: string): Promise<LocationDocument | null> {
+    return this.model.findOne({ _id: id, isVisible: true }).exec();
+  }
+
   // ----- region-scope helpers -----
   private isRegionScoped(currentUser: UserDocument): boolean {
     return currentUser.role === 'region_admin';

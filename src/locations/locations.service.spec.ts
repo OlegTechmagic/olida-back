@@ -48,6 +48,7 @@ describe('LocationsService', () => {
     model = {
       find: jest.fn(),
       findById: jest.fn(),
+      findOne: jest.fn(),
       create: jest.fn(),
       findByIdAndUpdate: jest.fn(),
       deleteOne: jest.fn(),
@@ -178,6 +179,26 @@ describe('LocationsService', () => {
       await service.removePhoto('loc-1', 'drop.jpg', superAdmin);
       expect(fs.unlink).toHaveBeenCalled();
       expect(loc.photoFilenames).toEqual(['keep.jpg']);
+    });
+  });
+
+  describe('listVisible', () => {
+    it('queries only visible locations sorted by name', async () => {
+      const exec = jest.fn().mockResolvedValue([]);
+      const sort = jest.fn().mockReturnValue({ exec });
+      model.find.mockReturnValue({ sort });
+      await service.listVisible();
+      expect(model.find).toHaveBeenCalledWith({ isVisible: true });
+      expect(sort).toHaveBeenCalledWith({ name: 1 });
+    });
+  });
+
+  describe('findVisibleById', () => {
+    it('queries by id AND isVisible', async () => {
+      const exec = jest.fn().mockResolvedValue(null);
+      model.findOne.mockReturnValue({ exec });
+      await service.findVisibleById('loc-1');
+      expect(model.findOne).toHaveBeenCalledWith({ _id: 'loc-1', isVisible: true });
     });
   });
 
