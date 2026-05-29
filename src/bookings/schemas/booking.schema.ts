@@ -27,7 +27,7 @@ export class Booking {
   @Prop({ required: true })
   roomName: string;
 
-  @Prop({ required: true, enum: ROOM_TYPES })
+  @Prop({ type: String, required: true, enum: ROOM_TYPES })
   roomType: RoomType;
 
   @Prop({ required: true })
@@ -39,7 +39,7 @@ export class Booking {
   @Prop({ required: true })
   date: string; // YYYY-MM-DD, location-local
 
-  @Prop({ required: true, enum: BOOKING_TYPES })
+  @Prop({ type: String, required: true, enum: BOOKING_TYPES })
   bookingType: BookingType;
 
   @Prop({ type: String, default: null })
@@ -48,7 +48,7 @@ export class Booking {
   @Prop({ type: String, default: null })
   endTime: string | null; // HH:mm, null for full_day
 
-  @Prop({ required: true, enum: BOOKING_STATUSES, default: 'confirmed', index: true })
+  @Prop({ type: String, required: true, enum: BOOKING_STATUSES, default: 'confirmed', index: true })
   status: BookingStatus;
 }
 
