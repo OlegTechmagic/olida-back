@@ -100,6 +100,30 @@ export class MembershipPlansService {
     }
   }
 
+  async findSummaryById(id: string): Promise<{
+    id: string;
+    name: string;
+    baseType: MembershipTypeSlug;
+    price: number;
+    billingInterval: 'monthly' | 'annual';
+    credits: number;
+    status: 'active' | 'inactive';
+  } | null> {
+    const plan = await this.model.findById(id).exec();
+    if (!plan) return null;
+    const template = await this.membershipsService.findById(plan.templateId.toString());
+    if (!template) return null;
+    return {
+      id: plan._id.toString(),
+      name: plan.name,
+      baseType: template.slug,
+      price: plan.price,
+      billingInterval: plan.billingInterval,
+      credits: plan.credits,
+      status: plan.status,
+    };
+  }
+
   // Compact lookup for MembersService: existence + status + base type + pin requirement.
   async findForMember(
     planId: string,

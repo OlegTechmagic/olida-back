@@ -120,4 +120,33 @@ describe('MembershipPlansService', () => {
       expect(dto.memberCount).toBe(1);
     });
   });
+
+  describe('findSummaryById', () => {
+    it('returns the plan summary without a member list', async () => {
+      model.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(makePlan()) });
+      memberships.findById.mockResolvedValue(makeTemplate() as any);
+      const summary = await service.findSummaryById('p-1');
+      expect(summary).toEqual({
+        id: 'p-1',
+        name: 'Full-day Annual',
+        baseType: 'full_day',
+        price: 2000,
+        billingInterval: 'annual',
+        credits: 120,
+        status: 'active',
+      });
+      expect(summary).not.toHaveProperty('members');
+    });
+
+    it('returns null when the plan is missing', async () => {
+      model.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+      expect(await service.findSummaryById('p-1')).toBeNull();
+    });
+
+    it('returns null when the template is missing', async () => {
+      model.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(makePlan()) });
+      memberships.findById.mockResolvedValue(null);
+      expect(await service.findSummaryById('p-1')).toBeNull();
+    });
+  });
 });
